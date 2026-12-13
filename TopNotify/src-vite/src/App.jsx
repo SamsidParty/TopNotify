@@ -1,9 +1,11 @@
 import { Button, Container, Divider } from "@chakra-ui/react";
 import { useState } from "react";
 import {TbAlertTriangle, TbCurrencyDollar, TbInfoCircle, TbX} from "react-icons/tb";
+import AutostartToggle from "./AutostartToggle";
 import ClickThrough from "./ClickThrough";
 import { DebugMenu } from "./DebugMenu";
 import { useFirstRender } from "./Helper";
+import MinimizeOnStartup from "./MinimizeOnStartup";
 import MonitorSelect from "./MonitorSelect";
 import ManageNotificationSounds from "./NotificationSounds";
 import Preview from "./Preview";
@@ -16,6 +18,7 @@ window.Config = {
     Location: -1,
     Opacity: 0,
     ReadAloud: false,
+    MinimizeOnStartup: true,
     AppReferences: []
 };
 
@@ -96,6 +99,12 @@ function App() {
                 <SoundInterceptionToggle></SoundInterceptionToggle>
                 <Divider />
                 <ManageNotificationSounds></ManageNotificationSounds>
+            </Container>
+
+            <Container>
+                <AutostartToggle></AutostartToggle>
+                <Divider />
+                <MinimizeOnStartup></MinimizeOnStartup>
             </Container>
 
             <div className='aboutButtons'>

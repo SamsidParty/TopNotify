@@ -65,9 +65,34 @@ namespace TopNotify.Common
         /// </summary>
         public static bool IsSilentLaunch(string[] args)
         {
-            return args.Any((arg) => SilentLaunchArgs.Contains(arg.ToLower()))
+            return HasSilentLaunchArg(args)
                 || IsStartupTaskActivation()
                 || IsDaemonStartingUp();
+        }
+
+        /// <summary>
+        /// Returns True If The App Was Started With "--background", "--tray" Or "--minimized"
+        /// </summary>
+        public static bool HasSilentLaunchArg(string[] args)
+        {
+            return args.Any((arg) => SilentLaunchArgs.Contains(arg.ToLower()));
+        }
+
+        /// <summary>
+        /// Returns True If Starting The Daemon Should Also Open The Settings Window
+        /// This Is The Case When "Minimize On Startup" Is Turned Off And No Silent Launch Flag Was Passed
+        /// </summary>
+        public static bool ShouldOpenSettingsOnStartup(string[] args)
+        {
+            if (HasSilentLaunchArg(args)) { return false; }
+
+            try
+            {
+                var settings = Settings.Get();
+                return settings != null && !settings.MinimizeOnStartup;
+            }
+            catch { } // Unreadable Settings, Keep The Default (Tray Only)
+            return false;
         }
 
         /// <summary>
@@ -115,6 +140,7 @@ namespace TopNotify.Common
             //Settings Mode Shows A GUI That Can Be Used To Configure The App
             //If The Daemon Is Already Running, Launching The App Again Opens The GUI
             //Unless The Launch Is Silent ("--background"/"--tray"/"--minimized", The Startup Task Or A Duplicate Autostart)
+            //When The Daemon Starts, The GUI Is Also Opened If "Minimize On Startup" Is Off And No Silent Flag Was Passed
             //These Mode Switches Ensure All Functions Of The App Use The Same Executable
 
             //Find Other Instances Of TopNotify
@@ -181,6 +207,12 @@ namespace TopNotify.Common
                     .WriteTo.File(Path.Join(Settings.GetAppDataFolder(), "daemon.log"), rollingInterval: RollingInterval.Infinite)
                     .CreateLogger();
                 Logging.WriteWatermark("daemon");
+
+                // "Minimize On Startup" Is Turned Off, So Open The Settings Window Next To The Daemon
+                if (!isGUIRunning && ShouldOpenSettingsOnStartup(args))
+                {
+                    TrayIcon.LaunchSettingsMode(null, null);
+                }
 
                 // Open The Background Daemon
                 Background = new Daemon.Daemon();
