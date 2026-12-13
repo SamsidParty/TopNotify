@@ -220,6 +220,27 @@ namespace TopNotify.Common
 
         }
 
+        /// <summary>
+        /// Height Of The Settings Window In Pixels
+        /// Tall Enough For All Sections, But Never Taller Than The Screen (The Content Scrolls If It Doesn't Fit)
+        /// </summary>
+        public static int GetSettingsWindowHeight()
+        {
+            var height = (int)(770f * ResolutionFinder.GetScale());
+
+            try
+            {
+                var workAreaHeight = ResolutionFinder.GetSmallestWorkAreaHeight();
+                if (workAreaHeight > 0 && workAreaHeight != int.MaxValue)
+                {
+                    height = Math.Min(height, (int)(workAreaHeight * 0.95f));
+                }
+            }
+            catch { }
+
+            return height;
+        }
+
         public static async Task App()
         {
             // Copy The Wallpaper File So That The GUI Can Access It
@@ -229,7 +250,7 @@ namespace TopNotify.Common
             var mainWindow =
                 WebWindow.Create()
                 .WithTitle("TopNotify")
-                .WithBounds(new LockedWindowBounds((int)(400f * ResolutionFinder.GetScale()), (int)(650f * ResolutionFinder.GetScale())))
+                .WithBounds(new LockedWindowBounds((int)(400f * ResolutionFinder.GetScale()), GetSettingsWindowHeight()))
                 .With((w) => (w as Win32WebWindow).BackgroundMode = Win32WebWindow.WindowBackgroundMode.Acrylic)
                 .WithoutTitleBar()
                 .Show();

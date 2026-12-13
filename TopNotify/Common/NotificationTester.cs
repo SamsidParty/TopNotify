@@ -18,7 +18,16 @@ namespace TopNotify.Common
 
         public static void SpawnTestNotification()
         {
-            Toast("Test Notification", "This Is A Test Notification");
+            try
+            {
+                Toast("Test Notification", "This Is A Test Notification");
+            }
+            catch (Exception ex)
+            {
+                // Without This The Button Fails Silently
+                Program.Logger?.Error(ex, "Failed To Spawn Test Notification");
+                MessageBox("Failed To Spawn Test Notification", ex.Message);
+            }
         }
 
         public static void Toast(string title, string content)

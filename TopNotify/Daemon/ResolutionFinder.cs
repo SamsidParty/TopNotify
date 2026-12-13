@@ -167,6 +167,26 @@ namespace TopNotify.Daemon
             return new Rectangle(0, 0, monitorInfo.Monitor.Right - monitorInfo.Monitor.Left, monitorInfo.Monitor.Bottom - monitorInfo.Monitor.Top);
         }
 
+        /// <summary>
+        /// Returns The Smallest Work Area Height (Screen Minus Taskbar, In Pixels) Of The Primary And The Preferred Display
+        /// Used To Keep The Settings Window From Growing Taller Than The Screen
+        /// </summary>
+        public static int GetSmallestWorkAreaHeight()
+        {
+            var height = int.MaxValue;
+
+            foreach (var display in new[] { MonitorFromPoint(new Point(0, 0), 0x00000001), GetPreferredDisplay() })
+            {
+                MonitorInfo monitorInfo = new MonitorInfo();
+                if (display != IntPtr.Zero && GetMonitorInfo(display, monitorInfo))
+                {
+                    height = Math.Min(height, monitorInfo.WorkArea.Bottom - monitorInfo.WorkArea.Top);
+                }
+            }
+
+            return height;
+        }
+
         public static float GetInverseScale()
         {
             uint dpiX;
