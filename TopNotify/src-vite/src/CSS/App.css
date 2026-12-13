@@ -16,6 +16,10 @@
     opacity: 1;
     height: calc(100vh - 27px);
     transform: scale(1);
+
+    /* Scroll Instead Of Cutting Off The Bottom Sections (eg. Taller Preview For A 4:3 Or Portrait Display, Small Screens) */
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 * {

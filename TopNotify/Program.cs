@@ -47,6 +47,85 @@ namespace TopNotify.Common
             return false;
         }).Any();
 
+        /// <summary>
+        /// Command Line Flags That Start TopNotify Silently In The Tray
+        /// A Silent Launch Never Opens The Settings Window, Even If The Daemon Is Already Running
+        /// Example Usage In A Startup Shortcut: TopNotify.exe --background
+        /// </summary>
+        public static readonly string[] SilentLaunchArgs = { "--background", "--tray", "--minimized" };
+
+        /// <summary>
+        /// A Second Launch Arriving Within This Time After The Running Daemon Was Started Is Treated As A Duplicate Autostart
+        /// (eg. The MSIX Startup Task Plus A Shortcut In shell:startup) Instead Of A Request To Open The Settings Window
+        /// </summary>
+        public static readonly TimeSpan DuplicateLaunchWindow = TimeSpan.FromSeconds(60);
+
+        /// <summary>
+        /// Returns True If This Launch Should Only Start The Daemon In The Tray And Never Open The GUI
+        /// </summary>
+        public static bool IsSilentLaunch(string[] args)
+        {
+            return HasSilentLaunchArg(args)
+                || IsStartupTaskActivation()
+                || IsDaemonStartingUp();
+        }
+
+        /// <summary>
+        /// Returns True If The App Was Started With "--background", "--tray" Or "--minimized"
+        /// </summary>
+        public static bool HasSilentLaunchArg(string[] args)
+        {
+            return args.Any((arg) => SilentLaunchArgs.Contains(arg.ToLower()));
+        }
+
+        /// <summary>
+        /// Returns True If Starting The Daemon Should Also Open The Settings Window
+        /// This Is The Case When "Minimize On Startup" Is Turned Off And No Silent Launch Flag Was Passed
+        /// </summary>
+        public static bool ShouldOpenSettingsOnStartup(string[] args)
+        {
+            if (HasSilentLaunchArg(args)) { return false; }
+
+            try
+            {
+                var settings = Settings.Get();
+                return settings != null && !settings.MinimizeOnStartup;
+            }
+            catch { } // Unreadable Settings, Keep The Default (Tray Only)
+            return false;
+        }
+
+        /// <summary>
+        /// Returns True If Windows Launched The Packaged App Through Its Startup Task (Run At Sign-In)
+        /// </summary>
+        public static bool IsStartupTaskActivation()
+        {
+            try
+            {
+                var activationArgs = Windows.ApplicationModel.AppInstance.GetActivatedEventArgs();
+                return activationArgs?.Kind == Windows.ApplicationModel.Activation.ActivationKind.StartupTask;
+            }
+            catch { } // Not Packaged Or Not Supported, Treat As A Normal Launch
+            return false;
+        }
+
+        /// <summary>
+        /// Returns True If The Running Daemon Was Started Only Moments Ago, Which Means This Is A Duplicate Autostart
+        /// </summary>
+        public static bool IsDaemonStartingUp()
+        {
+            return ValidTopNotifyInstances.Where((p) => {
+                try
+                {
+                    string commandLine;
+                    ProcessCommandLine.Retrieve(p, out commandLine, ProcessCommandLine.Parameter.CommandLine);
+                    return !commandLine.ToLower().Contains("--settings") && DateTime.Now - p.StartTime < DuplicateLaunchWindow;
+                }
+                catch { }
+                return false;
+            }).Any();
+        }
+
         [STAThread]
         public static void Main(string[] args)
         {
@@ -59,6 +138,9 @@ namespace TopNotify.Common
             //Daemon Mode Is A Background Process That Handles Changing The Position Of Notifications
             //If The "--settings" Arg Is Used, Then The App Will Launch In Settings Mode
             //Settings Mode Shows A GUI That Can Be Used To Configure The App
+            //If The Daemon Is Already Running, Launching The App Again Opens The GUI
+            //Unless The Launch Is Silent ("--background"/"--tray"/"--minimized", The Startup Task Or A Duplicate Autostart)
+            //When The Daemon Starts, The GUI Is Also Opened If "Minimize On Startup" Is Off And No Silent Flag Was Passed
             //These Mode Switches Ensure All Functions Of The App Use The Same Executable
 
             //Find Other Instances Of TopNotify
@@ -77,6 +159,13 @@ namespace TopNotify.Common
             #if !GUI_DEBUG
             if (!args.Contains("--settings") && isDaemonRunning && !isGUIRunning)
             {
+                if (IsSilentLaunch(args))
+                {
+                    //The Daemon Is Already Running In The Tray And This Launch Asked To Stay Silent
+                    //(Autostart, "--background" Flag Or A Duplicate Launch Right After Sign-In), So Don't Open The GUI
+                    Environment.Exit(4);
+                }
+
                 //Open GUI Instead Of Daemon
                 TrayIcon.LaunchSettingsMode(null, null);
                 Environment.Exit(1);
@@ -119,10 +208,37 @@ namespace TopNotify.Common
                     .CreateLogger();
                 Logging.WriteWatermark("daemon");
 
+                // "Minimize On Startup" Is Turned Off, So Open The Settings Window Next To The Daemon
+                if (!isGUIRunning && ShouldOpenSettingsOnStartup(args))
+                {
+                    TrayIcon.LaunchSettingsMode(null, null);
+                }
+
                 // Open The Background Daemon
                 Background = new Daemon.Daemon();
             }
 
+        }
+
+        /// <summary>
+        /// Height Of The Settings Window In Pixels
+        /// Tall Enough For All Sections, But Never Taller Than The Screen (The Content Scrolls If It Doesn't Fit)
+        /// </summary>
+        public static int GetSettingsWindowHeight()
+        {
+            var height = (int)(770f * ResolutionFinder.GetScale());
+
+            try
+            {
+                var workAreaHeight = ResolutionFinder.GetSmallestWorkAreaHeight();
+                if (workAreaHeight > 0 && workAreaHeight != int.MaxValue)
+                {
+                    height = Math.Min(height, (int)(workAreaHeight * 0.95f));
+                }
+            }
+            catch { }
+
+            return height;
         }
 
         public static async Task App()
@@ -134,7 +250,7 @@ namespace TopNotify.Common
             var mainWindow =
                 WebWindow.Create()
                 .WithTitle("TopNotify")
-                .WithBounds(new LockedWindowBounds((int)(400f * ResolutionFinder.GetScale()), (int)(650f * ResolutionFinder.GetScale())))
+                .WithBounds(new LockedWindowBounds((int)(400f * ResolutionFinder.GetScale()), GetSettingsWindowHeight()))
                 .With((w) => (w as Win32WebWindow).BackgroundMode = Win32WebWindow.WindowBackgroundMode.Acrylic)
                 .WithoutTitleBar()
                 .Show();

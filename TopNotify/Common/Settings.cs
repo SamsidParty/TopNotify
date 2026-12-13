@@ -18,6 +18,11 @@ namespace TopNotify.Common
         public NotifyLocation Location = NotifyLocation.TopRight;
         public bool EnableClickThrough = false;
 
+        // Startup
+        // True: Starting TopNotify Only Shows The Tray Icon (The Behaviour Of Earlier Versions)
+        // False: Starting TopNotify (Including Autostart) Also Opens The Settings Window
+        public bool MinimizeOnStartup = true;
+
         // Debug
         public bool EnableDebugNotifications = false;
         public bool EnableDebugForceFallbackMode = false;

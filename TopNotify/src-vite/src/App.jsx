@@ -1,9 +1,11 @@
 import { Button, Container, Divider } from "@chakra-ui/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {TbAlertTriangle, TbCurrencyDollar, TbInfoCircle, TbX} from "react-icons/tb";
+import AutostartToggle from "./AutostartToggle";
 import ClickThrough from "./ClickThrough";
 import { DebugMenu } from "./DebugMenu";
 import { useFirstRender } from "./Helper";
+import MinimizeOnStartup from "./MinimizeOnStartup";
 import MonitorSelect from "./MonitorSelect";
 import ManageNotificationSounds from "./NotificationSounds";
 import Preview from "./Preview";
@@ -16,6 +18,7 @@ window.Config = {
     Location: -1,
     Opacity: 0,
     ReadAloud: false,
+    MinimizeOnStartup: true,
     AppReferences: []
 };
 
@@ -58,6 +61,8 @@ function App() {
         igniteView.commandBridge.invoke("RequestConfig");
     }
 
+    useFitWindowToContent();
+
     return (
         <div className={"app" + ((rerender > 0) ? " loaded" : "")}>
 
@@ -98,12 +103,57 @@ function App() {
                 <ManageNotificationSounds></ManageNotificationSounds>
             </Container>
 
+            <Container>
+                <AutostartToggle></AutostartToggle>
+                <Divider />
+                <MinimizeOnStartup></MinimizeOnStartup>
+            </Container>
+
             <div className='aboutButtons'>
                 <Button onClick={() => igniteView.commandBridge.About()}><TbInfoCircle/>About TopNotify</Button>
                 <Button onClick={() => igniteView.commandBridge.Donate()}><TbCurrencyDollar/>Donate</Button>
             </div>
         </div>
     );
+}
+
+// Keeps The Window Height Equal To The Content Height (eg. After Loading, Changing The Display Or Showing An Error)
+// The Backend Caps The Height To The Screen, .app Scrolls If The Content Is Still Taller
+function useFitWindowToContent() {
+    useEffect(() => {
+        const app = document.querySelector(".app");
+        if (!app || !window.ResizeObserver) { return; }
+
+        let frame = 0;
+        const fit = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                if (!app.classList.contains("loaded")) { return; }
+
+                // Bottom Edge Of The Lowest Element Inside .app (offsetTop Is Relative To .app, Which Is position: relative)
+                let contentHeight = 0;
+                for (const child of app.children) {
+                    const marginBottom = parseFloat(getComputedStyle(child).marginBottom) || 0;
+                    contentHeight = Math.max(contentHeight, child.offsetTop + child.offsetHeight + marginBottom);
+                }
+
+                // .app Is calc(100vh - 27px) High, So The Window Needs The Content Height Plus Those 27px
+                const neededHeight = Math.ceil(contentHeight + 27);
+                if (Math.abs(neededHeight - window.innerHeight) < 2) { return; }
+
+                igniteView.commandBridge.FitWindowToContent(neededHeight, window.innerHeight, window.devicePixelRatio || 1);
+            });
+        };
+
+        const observer = new ResizeObserver(fit);
+        for (const child of app.children) { observer.observe(child); }
+        fit();
+
+        return () => {
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+        };
+    });
 }
 
 function ErrorMessage(props) {
