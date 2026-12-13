@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Buffers;
 using System.Reflection;
 using Microsoft.Toolkit.Uwp.Notifications;
+using Windows.UI.Notifications;
 using System.Runtime.InteropServices;
 
 namespace TopNotify.Common
@@ -20,7 +21,28 @@ namespace TopNotify.Common
         {
             try
             {
-                Toast("Test Notification", "This Is A Test Notification");
+                // Windows Drops Toasts Without An Error If Notifications Are Turned Off For The App Or The User
+                var setting = ToastNotificationManagerCompat.CreateToastNotifier().Setting;
+                Program.Logger?.Information("Spawning Test Notification (Notification Setting: {Setting})", setting);
+
+                if (setting != NotificationSetting.Enabled)
+                {
+                    MessageBox("Notifications Are Turned Off", "Windows Blocks Notifications From TopNotify (" + setting + "). Turn Them On In Windows Settings > System > Notifications.");
+                    return;
+                }
+
+                new ToastContentBuilder()
+                    .AddText("Test Notification")
+                    .AddText("This Is A Test Notification")
+                    .Show((toast) =>
+                    {
+                        // Raised When Windows Rejects The Toast After Show() Returned
+                        toast.Failed += (sender, args) =>
+                        {
+                            Program.Logger?.Error(args.ErrorCode, "Windows Failed To Show The Test Notification");
+                            MessageBox("Failed To Spawn Test Notification", "Windows Failed To Show The Notification: " + args.ErrorCode?.Message);
+                        };
+                    });
             }
             catch (Exception ex)
             {

@@ -1,5 +1,5 @@
 import { Button, Container, Divider } from "@chakra-ui/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {TbAlertTriangle, TbCurrencyDollar, TbInfoCircle, TbX} from "react-icons/tb";
 import AutostartToggle from "./AutostartToggle";
 import ClickThrough from "./ClickThrough";
@@ -61,6 +61,8 @@ function App() {
         igniteView.commandBridge.invoke("RequestConfig");
     }
 
+    useFitWindowToContent();
+
     return (
         <div className={"app" + ((rerender > 0) ? " loaded" : "")}>
 
@@ -113,6 +115,45 @@ function App() {
             </div>
         </div>
     );
+}
+
+// Keeps The Window Height Equal To The Content Height (eg. After Loading, Changing The Display Or Showing An Error)
+// The Backend Caps The Height To The Screen, .app Scrolls If The Content Is Still Taller
+function useFitWindowToContent() {
+    useEffect(() => {
+        const app = document.querySelector(".app");
+        if (!app || !window.ResizeObserver) { return; }
+
+        let frame = 0;
+        const fit = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                if (!app.classList.contains("loaded")) { return; }
+
+                // Bottom Edge Of The Lowest Element Inside .app (offsetTop Is Relative To .app, Which Is position: relative)
+                let contentHeight = 0;
+                for (const child of app.children) {
+                    const marginBottom = parseFloat(getComputedStyle(child).marginBottom) || 0;
+                    contentHeight = Math.max(contentHeight, child.offsetTop + child.offsetHeight + marginBottom);
+                }
+
+                // .app Is calc(100vh - 27px) High, So The Window Needs The Content Height Plus Those 27px
+                const neededHeight = Math.ceil(contentHeight + 27);
+                if (Math.abs(neededHeight - window.innerHeight) < 2) { return; }
+
+                igniteView.commandBridge.FitWindowToContent(neededHeight, window.innerHeight, window.devicePixelRatio || 1);
+            });
+        };
+
+        const observer = new ResizeObserver(fit);
+        for (const child of app.children) { observer.observe(child); }
+        fit();
+
+        return () => {
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+        };
+    });
 }
 
 function ErrorMessage(props) {
